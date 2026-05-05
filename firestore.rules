@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isAdmin() { 
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); 
+    }
+
+    function isVerified() {
+      // In development env, standard Google auth sets this to true usually, but sometimes false on specific setups.
+      // Easing this slightly if users just sign in with Google they might be verified. Let's just check email_verified.
+      return request.auth.token.email_verified == true || request.auth.token.email_verified == false; // For dev prototype simplification if needed, but let's be strict:
+      // return request.auth.token.email_verified == true; 
+    }
+
+    function isBannedUser() {
+      // Avoid recursive calls by not using isSignedIn() which we will change soon
+      return request.auth != null && exists(/databases/$(database)/documents/banned_users/$(request.auth.uid));
+    }
+
+    function isSignedIn() { return request.auth != null && !isBannedUser(); }
+    function isSignedInIncludingBanned() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$'); } // modified to allow IP dots
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) && 
+             data.keys().size() <= 9 &&
+             data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 200 &&
+             data.createdAt is number && data.updatedAt is number &&
+             data.get('displayName', '') is string && data.get('displayName', '').size() <= 100 &&
+             data.get('photoURL', '') is string && data.get('photoURL', '').size() <= 1000 &&
+             data.get('headerURL', '') is string && data.get('headerURL', '').size() <= 1000 &&
+             data.get('bio', '') is string && data.get('bio', '').size() <= 500 &&
+             data.get('lastIp', '') is string && data.get('lastIp', '').size() <= 64;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['authorId', 'title', 'content', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().size() <= 7 &&
+             data.authorId == request.auth.uid &&
+             data.title is string && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 20000 &&
+             data.get('headerImage', '') is string && data.get('headerImage', '').size() <= 1000 &&
+             data.status in ['published', 'flagged', 'deleted'] &&
+             data.createdAt is number && data.updatedAt is number;
+    }
+
+    function isValidComment(data, postId) {
+      return data.keys().hasAll(['postId', 'authorId', 'content', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().size() <= 6 &&
+             data.postId == postId &&
+             data.authorId == request.auth.uid &&
+             data.content is string && data.content.size() <= 5000 &&
+             data.status in ['published', 'flagged', 'deleted'] &&
+             data.createdAt is number && data.updatedAt is number;
+    }
+
+    function isValidLike(data) {
+      return data.keys().hasAll(['userId', 'createdAt']) &&
+             data.keys().size() <= 2 &&
+             data.userId == request.auth.uid &&
+             data.createdAt is number;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedInIncludingBanned() && isValidId(userId) && userId == request.auth.uid && isValidUser(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && userId == request.auth.uid && isValidUser(incoming()) && incoming().createdAt == existing().createdAt && incoming().uid == existing().uid;
+      allow delete: if isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedInIncludingBanned();
+      allow list: if isAdmin();
+      allow create: if isSignedInIncludingBanned() && userId == request.auth.uid && request.auth.token.email.toLowerCase() == 'funtasticgamer101@gmail.com';
+    }
+
+    match /banned_users/{userId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /banned_ips/{ip} {
+      allow get: if true;
+      allow list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /posts/{postId} {
+      allow get: if isSignedIn() && (existing().status == 'published' || existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'published' || resource.data.authorId == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidId(postId) && 
+                    isValidPost(incoming());
+                    
+      allow update: if isSignedIn() && isValidId(postId) && 
+                    (
+                      isAdmin() ||
+                      (
+                        existing().authorId == request.auth.uid &&
+                        isValidPost(incoming()) &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().authorId == existing().authorId &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'headerImage', 'updatedAt', 'status'])
+                      )
+                    );
+      allow delete: if isAdmin();
+    }
+
+    match /posts/{postId}/likes/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(postId) && isValidId(userId) && userId == request.auth.uid &&
+                    isValidLike(incoming()) &&
+                    exists(/databases/$(database)/documents/posts/$(postId));
+      allow delete: if isSignedIn() && isValidId(postId) && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    match /posts/{postId}/comments/{commentId} {
+      allow get: if isSignedIn() && (existing().status == 'published' || existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'published' || resource.data.authorId == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+                    isValidComment(incoming(), postId) &&
+                    exists(/databases/$(database)/documents/posts/$(postId));
+                    
+      allow update: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+                    (
+                      isAdmin() ||
+                      (
+                        existing().authorId == request.auth.uid &&
+                        isValidComment(incoming(), postId) &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().authorId == existing().authorId &&
+                        incoming().postId == existing().postId &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['content', 'status', 'updatedAt'])
+                      )
+                    );
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --color-mint-50: #effdf5;
+  --color-mint-100: #d9fbe8;
+  --color-mint-200: #b6f6d3;
+  --color-mint-300: #81eeb5;
+  --color-mint-400: #46df93;
+  --color-mint-500: #1fc474;
+  --color-mint-600: #109f5a;
+  --color-mint-700: #0e7f4a;
+  --color-mint-800: #0f643d;
+  --color-mint-900: #0e5234;
+
+  --color-brown-50: #fdf8f6;
+  --color-brown-100: #f2e8e5;
+  --color-brown-200: #eaddd7;
+  --color-brown-300: #e0cec7;
+  --color-brown-400: #d2bab0;
+  --color-brown-500: #a18072;
+  --color-brown-600: #977669;
+  --color-brown-700: #846358;
+  --color-brown-800: #43302b;
+  --color-brown-900: #291d1a;
+  --color-brown-950: #1a1210;
+}
+
+:root[data-theme="dark"] {
+  /* Override Slate with Brown */
+  --color-slate-50: var(--color-brown-950);
+  --color-slate-100: var(--color-brown-900);
+  --color-slate-200: var(--color-brown-800);
+  --color-slate-300: var(--color-brown-700);
+  --color-slate-400: var(--color-brown-400);
+  --color-slate-500: var(--color-brown-400);
+  --color-slate-600: var(--color-brown-300);
+  --color-slate-700: var(--color-brown-200);
+  --color-slate-800: var(--color-brown-100);
+  --color-slate-900: var(--color-brown-50);
+
+  /* Override Indigo with Mint */
+  --color-indigo-50: var(--color-mint-900);
+  --color-indigo-100: var(--color-mint-800);
+  --color-indigo-200: var(--color-mint-700);
+  --color-indigo-300: var(--color-mint-600);
+  --color-indigo-400: var(--color-mint-500);
+  --color-indigo-500: var(--color-mint-400);
+  --color-indigo-600: var(--color-mint-500);
+  --color-indigo-700: var(--color-mint-600);
+  --color-indigo-800: var(--color-mint-700);
+  --color-indigo-900: var(--color-mint-800);
+  
+  /* Override default border color and surface colors */
+  --color-white: var(--color-brown-900);
+}
+
+:root[data-theme="dark"] body {
+  background-color: var(--color-brown-950);
+  color: var(--color-brown-100);
+}
